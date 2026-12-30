@@ -26,6 +26,7 @@
   .box { background: #fff; border-radius: 10px; display: flex; flex-direction: column; overflow: hidden; }
   .box h2 { font-size: 13px; padding: 6px 8px 4px; display: flex; justify-content: space-between; }
   .box h2 span { color: #8e8e93; font-weight: 400; }
+  .box.notes { background: #f9f9fb; }
   .box.today { box-shadow: inset 0 0 0 2px #007aff; }
   .box.today h2 { color: #007aff; }
   .items { flex: 1; overflow-y: auto; padding: 0 5px 5px; }
@@ -111,7 +112,7 @@ function render() {
 
   $('grid').replaceChildren(...boxes.map(b => {
     const box = document.createElement('section');
-    box.className = 'box' + (b.today ? ' today' : '');
+    box.className = 'box' + (b.today ? ' today' : '') + (b.key.startsWith('custom:') ? ' notes' : '');
     box.innerHTML = `<h2>${b.label}<span>${b.num}</span></h2><div class="items"></div>`;
     box.onclick = () => openForm(b, -1);
     (data[b.key] || []).forEach((item, i) => {
