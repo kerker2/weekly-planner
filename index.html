@@ -36,6 +36,11 @@
   /* Sheet sits at the top so the iOS keyboard never covers it */
   form { background: #fff; margin: calc(env(safe-area-inset-top) + 40px) 10px 0; border-radius: 14px; padding: 14px; }
   form h3 { font-size: 15px; margin-bottom: 10px; }
+  #order { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 10px; font-size: 14px; color: #8e8e93; }
+  #order[hidden] { display: none; }
+  #order span { margin-right: auto; }
+  #order button { border: 0; border-radius: 8px; min-width: 48px; min-height: 40px; font: inherit; font-size: 20px; background: #e5e5ea; color: #007aff; }
+  #order button:disabled { color: #c7c7cc; }
   input { width: 100%; font-size: 17px; padding: 10px; border: 1px solid #c7c7cc; border-radius: 8px; }
   #cats { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
   #cats button { border: 2px solid transparent; border-radius: 16px; padding: 6px 12px; font: inherit; font-size: 14px; color: #1c1c1e; }
@@ -72,6 +77,11 @@
 <div id="backdrop">
   <form id="form">
     <h3 id="formTitle"></h3>
+    <div id="order">
+      <span id="position"></span>
+      <button type="button" id="up" aria-label="Move up">↑</button>
+      <button type="button" id="down" aria-label="Move down">↓</button>
+    </div>
     <input id="text" placeholder="What's planned?" autocomplete="off" enterkeyhint="done" maxlength="120">
     <div id="cats"></div>
     <div class="actions">
@@ -135,8 +145,25 @@ function openForm(box, index) {
   $('text').value = item ? item.text : '';
   $('delete').hidden = !item;
   renderCats();
+  renderOrder();
   $('backdrop').classList.add('open');
   $('text').focus();   // must run inside the tap for iOS to open the keyboard
+}
+
+function renderOrder() {
+  const list = data[editing.key] || [], i = editing.index;
+  $('order').hidden = i < 0 || list.length < 2;
+  $('position').textContent = `Position ${i + 1} of ${list.length}`;
+  $('up').disabled = i <= 0;
+  $('down').disabled = i >= list.length - 1;
+}
+
+// Swap the edited item with its neighbour; saved at once, the form stays open
+function move(step) {
+  const list = data[editing.key], i = editing.index, j = i + step;
+  [list[i], list[j]] = [list[j], list[i]];
+  editing.index = j;
+  save(); render(); renderOrder();
 }
 
 function renderCats() {
@@ -153,11 +180,12 @@ function renderCats() {
 
 function close() { $('text').blur(); $('backdrop').classList.remove('open'); }
 
-function commit() {
+function save() {
   try { localStorage.setItem(KEY, JSON.stringify(data)); }
   catch { alert('Could not save on this device.'); }
-  close(); render();
 }
+
+function commit() { save(); close(); render(); }
 
 $('form').onsubmit = e => {
   e.preventDefault();
@@ -170,6 +198,8 @@ $('form').onsubmit = e => {
 };
 $('delete').onclick = () => { data[editing.key].splice(editing.index, 1); commit(); };
 $('cancel').onclick = close;
+$('up').onclick = () => move(-1);
+$('down').onclick = () => move(1);
 $('backdrop').onclick = e => { if (e.target === $('backdrop')) close(); };
 $('prev').onclick = () => { week = addDays(week, -7); render(); };
 $('next').onclick = () => { week = addDays(week, 7); render(); };
