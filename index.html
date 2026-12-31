@@ -27,12 +27,16 @@
   .box h2 { font-size: 13px; padding: 6px 8px 4px; display: flex; justify-content: space-between; }
   .box h2 span { color: #8e8e93; font-weight: 400; }
   .box.notes { background: #f9f9fb; }
+  .box.holiday { background: #dbeafe; }
+  .box.travel { background: #fee2e2; }
+  .box.holiday.travel { background: linear-gradient(135deg, #dbeafe 50%, #fee2e2 50%); }
+  .trip { font-size: 10px; line-height: 1.2; color: #d70015; padding: 0 8px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .box.today { box-shadow: inset 0 0 0 2px #007aff; }
   .box.today h2 { color: #007aff; }
   .items { flex: 1; overflow-y: auto; padding: 0 5px 5px; }
-  .item { display: block; width: 100%; border: 0; border-radius: 6px; padding: 4px 6px; margin-bottom: 3px; font: inherit; font-size: 13px; color: #1c1c1e; text-align: left; overflow-wrap: anywhere; }
-  #backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; }
-  #backdrop.open { display: block; }
+  .item { display: block; width: 100%; border: 0; border-radius: 6px; padding: 4px 6px; margin-bottom: 3px; font: inherit; font-size: 13px; color: #1c1c1e; text-align: left; overflow-wrap: anywhere; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+  .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; }
+  .backdrop.open { display: block; }
   /* Sheet sits at the top so the iOS keyboard never covers it */
   form { background: #fff; margin: calc(env(safe-area-inset-top) + 40px) 10px 0; border-radius: 14px; padding: 14px; }
   form h3 { font-size: 15px; margin-bottom: 10px; }
@@ -47,6 +51,15 @@
   #cats button[aria-pressed="true"] { border-color: #1c1c1e; font-weight: 600; }
   .actions { display: flex; gap: 8px; }
   .actions button { border: 0; border-radius: 8px; padding: 10px 14px; font: inherit; font-size: 16px; background: #e5e5ea; color: #1c1c1e; }
+  .check { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 16px; }
+  .check input { width: 22px; height: 22px; }
+  #addTrip { width: 100%; border: 0; border-radius: 8px; min-height: 44px; font: inherit; font-size: 16px; background: #e5e5ea; color: #007aff; margin: 8px 0 12px; }
+  #tripFields { margin: 8px 0 12px; }
+  #tripFields label { display: block; font-size: 13px; color: #8e8e93; margin-bottom: 8px; }
+  #tripFields input { display: block; margin-top: 3px; min-width: 0; min-height: 44px; -webkit-appearance: none; appearance: none; background: #fff; color: #1c1c1e; }
+  #removeTrip { border: 0; background: none; font: inherit; font-size: 15px; color: #d70015; min-height: 36px; }
+  #tripError { font-size: 13px; color: #d70015; margin-bottom: 8px; }
+  #addTrip[hidden], #tripFields[hidden], #removeTrip[hidden] { display: none; }
   .actions .save { background: #007aff; color: #fff; margin-left: auto; }
   .actions .delete { color: #d70015; }
 </style>
@@ -74,7 +87,7 @@
 </header>
 <main id="grid"></main>
 
-<div id="backdrop">
+<div class="backdrop" id="backdrop">
   <form id="form">
     <h3 id="formTitle"></h3>
     <div id="order">
@@ -92,12 +105,32 @@
   </form>
 </div>
 
+<div class="backdrop" id="dayBackdrop">
+  <form id="dayForm" novalidate>
+    <h3 id="dayTitle"></h3>
+    <label class="check"><input type="checkbox" id="holiday"> Holiday</label>
+    <button type="button" id="addTrip">Add travel</button>
+    <div id="tripFields">
+      <label>Travel name<input id="tripName" autocomplete="off" maxlength="60"></label>
+      <label>Start<input type="date" id="tripStart"></label>
+      <label>End<input type="date" id="tripEnd"></label>
+      <button type="button" id="removeTrip">Remove travel</button>
+    </div>
+    <p id="tripError" role="alert"></p>
+    <div class="actions">
+      <button type="button" id="dayCancel">Cancel</button>
+      <button type="submit" class="save">Save</button>
+    </div>
+  </form>
+</div>
+
 <script>
 const KEY = 'weeklyPlanner';
 const categories = JSON.parse(document.getElementById('categories').textContent);
 const $ = id => document.getElementById(id);
 
-// Stored as JSON: { "2026-12-28": [ {text, cat} ], "custom:2026-12-28": [ ... ] }
+// Stored as JSON: { "2026-12-28": [ {text, cat} ], "custom:2026-12-28": [ ... ],
+//   "holidays": { "2026-12-25": true }, "trips": [ {name, start, end} ] }
 let data = {};
 try { data = JSON.parse(localStorage.getItem(KEY)) || {}; }
 catch { alert('Saved data could not be read.'); }
@@ -110,6 +143,10 @@ const fmt = (d, o) => d.toLocaleDateString('en-GB', o);
 let week = mondayOf(new Date());
 let editing = null;   // { key, index }  (index -1 = new item)
 let selected = categories[0].id;
+let day = null;       // { key, trip }  (day menu)
+
+// Dates are "YYYY-MM-DD" strings, so they compare in calendar order
+const tripOn = key => (data.trips || []).find(t => t.start <= key && key <= t.end);
 
 function render() {
   const sunday = addDays(week, 6);
@@ -125,6 +162,12 @@ function render() {
     box.className = 'box' + (b.today ? ' today' : '') + (b.key.startsWith('custom:') ? ' notes' : '');
     box.innerHTML = `<h2>${b.label}<span>${b.num}</span></h2><div class="items"></div>`;
     box.onclick = () => openForm(b, -1);
+    let trip;
+    if (!b.key.startsWith('custom:')) {
+      box.firstChild.onclick = e => { e.stopPropagation(); openDay(b); };
+      if (data.holidays?.[b.key]) box.classList.add('holiday');
+      trip = tripOn(b.key);
+    }
     (data[b.key] || []).forEach((item, i) => {
       const el = document.createElement('button');
       el.className = 'item';
@@ -133,6 +176,13 @@ function render() {
       el.onclick = e => { e.stopPropagation(); openForm(b, i); };
       box.lastChild.append(el);
     });
+    if (trip) {
+      box.classList.add('travel');
+      const name = document.createElement('div');
+      name.className = 'trip';
+      name.textContent = trip.name;
+      box.append(name);
+    }
     return box;
   }));
 }
@@ -165,6 +215,58 @@ function move(step) {
   editing.index = j;
   save(); render(); renderOrder();
 }
+
+function openDay(box) {
+  const trip = tripOn(box.key);
+  day = { key: box.key, trip };
+  $('dayTitle').textContent = `${box.label} ${box.num}`;
+  $('holiday').checked = !!data.holidays?.[box.key];
+  $('tripName').value = trip ? trip.name : '';
+  $('tripStart').value = trip ? trip.start : box.key;
+  $('tripEnd').value = trip ? trip.end : box.key;
+  $('tripError').textContent = '';
+  showTrip(!!trip);
+  $('dayBackdrop').classList.add('open');
+}
+
+function showTrip(show) {
+  $('tripFields').hidden = !show;
+  $('addTrip').hidden = show;
+  $('removeTrip').hidden = !day.trip;
+}
+
+function closeDay() { document.activeElement.blur(); $('dayBackdrop').classList.remove('open'); }
+
+function commitDay() { save(); closeDay(); render(); }
+
+$('dayForm').onsubmit = e => {
+  e.preventDefault();
+  if (!$('tripFields').hidden) {
+    const name = $('tripName').value.trim(), start = $('tripStart').value, end = $('tripEnd').value;
+    const fail = msg => { $('tripError').textContent = msg; };
+    if (!name) return fail('Enter a travel name.');
+    if (!start || !end) return fail('Pick a start and end date.');
+    if (end < start) return fail('End date is before start date.');
+    const others = (data.trips || []).filter(t => t !== day.trip);
+    const clash = others.find(t => t.start <= end && start <= t.end);
+    if (clash) return fail(`Dates overlap with "${clash.name}".`);
+    data.trips = [...others, { name, start, end }];
+  }
+  data.holidays ||= {};
+  if ($('holiday').checked) data.holidays[day.key] = true; else delete data.holidays[day.key];
+  commitDay();
+};
+$('addTrip').onclick = () => { showTrip(true); $('tripName').focus(); };
+$('removeTrip').onclick = () => {
+  if (!confirm(`Remove "${day.trip.name}" from all its days?`)) return;
+  data.trips = data.trips.filter(t => t !== day.trip);
+  commitDay();
+};
+$('dayCancel').onclick = closeDay;
+$('dayBackdrop').onclick = e => { if (e.target === $('dayBackdrop')) closeDay(); };
+$('tripStart').onchange = () => {
+  if ($('tripEnd').value < $('tripStart').value) $('tripEnd').value = $('tripStart').value;
+};
 
 function renderCats() {
   $('cats').replaceChildren(...categories.map(c => {
