@@ -30,7 +30,9 @@
   .box.holiday h2 { background: #2563eb; color: #fff; margin-bottom: 3px; }
   .box.holiday h2 span { color: #fff; }
   .trip { font-size: 10px; line-height: 1.2; background: #a7f3d0; color: #064e3b; text-align: center; padding: 2px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .box.today { box-shadow: inset 0 0 0 2px #007aff; }
+  /* Today's frame is an overlay, so the holiday band and travel ribbon can't hide it */
+  .box.today { position: relative; }
+  .box.today::after { content: ""; position: absolute; inset: 0; border: 2px solid #007aff; border-radius: inherit; pointer-events: none; }
   .box.today h2 { color: #007aff; }
   .box.today.holiday h2 { color: #fff; }
   .items { flex: 1; overflow-y: auto; padding: 0 5px 5px; }
